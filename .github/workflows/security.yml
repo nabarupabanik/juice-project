@@ -1,0 +1,53 @@
+name: security-scan
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+
+jobs:
+  trivy-image:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Build image
+        run: |
+          docker build -t juice-shop-ci:latest .
+
+      - name: Run Trivy scan (high/critical)
+        uses: aquasecurity/trivy-action@master
+        with:
+          image-ref: juice-shop-ci:latest
+          format: 'table'
+          severity: 'HIGH,CRITICAL'
+          exit-code: '1'      # fail if findings
+          scan-type: 'image'
+
+  dependency-check:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Download OWASP Dependency-Check
+        run: |
+          wget https://github.com/jeremylong/DependencyCheck/releases/download/v12.1.0/dependency-check-12.1.0-release.zip -O dc.zip
+          unzip dc.zip -d dependency-check
+
+      - name: Run Dependency-Check
+        run: |
+          ./dependency-check/bin/dependency-check.sh --project "juice-ci" --scan . --format "ALL" --out dependency-check-report
+        # optionally upload reports as artifact
+      - name: Upload reports
+        uses: actions/upload-artifact@v4
+        with:
+          name: dependency-check
+          path: dependency-check-report
